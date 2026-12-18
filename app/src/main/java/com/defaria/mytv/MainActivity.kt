@@ -216,17 +216,31 @@ class MainActivity : Activity() {
             )
         }
 
-        val title = TextView(this).apply {
-            text = "Andrew DeFaria"
-            setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        val titleBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1f,
             )
         }
+
+        val title = TextView(this).apply {
+            text = "Andrew DeFaria's"
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+
+        val subtitle = TextView(this).apply {
+            text = "Crap free TV app"
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+
+        titleBox.addView(title)
+        titleBox.addView(subtitle)
 
         secondaryWeatherBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -305,7 +319,7 @@ class MainActivity : Activity() {
         clockBox.addView(timeClock)
         clockBox.addView(dateClock)
 
-        header.addView(title)
+        header.addView(titleBox)
         header.addView(secondaryWeatherBox)
         header.addView(primaryWeatherBox)
         header.addView(clockBox)
