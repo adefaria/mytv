@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -24,9 +27,11 @@ import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
@@ -50,12 +55,24 @@ class MainActivity : Activity() {
     private var firstCard: View? = null
     private lateinit var weatherPrimaryView: TextView
     private lateinit var weatherSecondaryView: TextView
-    private lateinit var backgroundImageView: ImageView
+    private lateinit var backdropA: ImageView
+    private lateinit var backdropB: ImageView
+    private var activeBackdropIsA = false
+
+    private var backdropFiles: List<File> = emptyList()
+    private var backdropIndex = 0
 
     private val weatherRefreshRunnable = object : Runnable {
         override fun run() {
             refreshWeather()
-            mainHandler.postDelayed(this, 15 * 60 * 1000L)
+            mainHandler.postDelayed(this, WEATHER_REFRESH_MS)
+        }
+    }
+
+    private val slideshowRunnable = object : Runnable {
+        override fun run() {
+            advanceBackdrop()
+            mainHandler.postDelayed(this, SLIDESHOW_INTERVAL_MS)
         }
     }
 
@@ -63,10 +80,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(buildRootView())
         mainHandler.post(weatherRefreshRunnable)
+        loadBackdropCatalogAndStart()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(weatherRefreshRunnable)
+        mainHandler.removeCallbacks(slideshowRunnable)
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -84,25 +103,36 @@ class MainActivity : Activity() {
     }
 
     private fun buildRootView(): View {
-        val rootFrame = FrameLayout(this)
-
-        backgroundImageView = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
+        val rootFrame = FrameLayout(this).apply {
             setBackgroundResource(R.drawable.bg_gradient)
+        }
+
+        backdropA = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0f
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
             )
         }
-        rootFrame.addView(backgroundImageView)
+        backdropB = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0f
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+        rootFrame.addView(backdropA)
+        rootFrame.addView(backdropB)
 
         val scrim = View(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#88090D16"),
-                    Color.parseColor("#B8090D16"),
-                    Color.parseColor("#D8090D16"),
+                    Color.parseColor("#8C090D16"),
+                    Color.parseColor("#55090D16"),
+                    Color.parseColor("#BA090D16"),
                 ),
             )
             layoutParams = FrameLayout.LayoutParams(
@@ -140,7 +170,7 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     0,
-                    0.35f,
+                    0.25f,
                 )
             },
         )
@@ -192,7 +222,7 @@ class MainActivity : Activity() {
 
         weatherSecondaryView = TextView(this).apply {
             text = "Locating..."
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#CBD5E1"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
 
@@ -215,7 +245,7 @@ class MainActivity : Activity() {
         val dateClock = TextClock(this).apply {
             format12Hour = "EEE, MMM d"
             format24Hour = "EEE, MMM d"
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#CBD5E1"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
 
@@ -326,6 +356,14 @@ class MainActivity : Activity() {
             )
         }
 
+        val nextPhotoBtn = buildPillButton("Next Photo") {
+            mainHandler.removeCallbacks(slideshowRunnable)
+            advanceBackdrop()
+            mainHandler.postDelayed(slideshowRunnable, SLIDESHOW_INTERVAL_MS)
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(12)
+        }
+
         val allAppsBtn = buildPillButton("All Apps") {
             showAllAppsDialog()
         }.apply {
@@ -336,6 +374,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
 
+        footer.addView(nextPhotoBtn)
         footer.addView(allAppsBtn)
         footer.addView(settingsBtn)
         return footer
@@ -355,6 +394,67 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             )
             setOnClickListener { onClick() }
+        }
+    }
+
+    private fun loadBackdropCatalogAndStart() {
+        executor.execute {
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                BACKDROP_DIR_NAME,
+            )
+            val extensions = setOf("jpg", "jpeg", "png", "webp")
+            val files = dir.listFiles()
+                ?.filter { it.isFile && it.extension.lowercase() in extensions }
+                ?.shuffled()
+                ?: emptyList()
+
+            mainHandler.post {
+                backdropFiles = files
+                backdropIndex = 0
+                if (files.isNotEmpty()) {
+                    mainHandler.removeCallbacks(slideshowRunnable)
+                    mainHandler.post(slideshowRunnable)
+                }
+            }
+        }
+    }
+
+    private fun advanceBackdrop() {
+        if (backdropFiles.isEmpty()) return
+        val file = backdropFiles[backdropIndex % backdropFiles.size]
+        backdropIndex = (backdropIndex + 1) % backdropFiles.size
+
+        executor.execute {
+            val bitmap = decodeScaledBitmap(file, 1920, 1080) ?: return@execute
+            mainHandler.post {
+                val incoming = if (activeBackdropIsA) backdropB else backdropA
+                val outgoing = if (activeBackdropIsA) backdropA else backdropB
+                incoming.setImageBitmap(bitmap)
+                incoming.animate().alpha(1f).setDuration(CROSSFADE_MS).start()
+                outgoing.animate().alpha(0f).setDuration(CROSSFADE_MS).start()
+                activeBackdropIsA = !activeBackdropIsA
+            }
+        }
+    }
+
+    private fun decodeScaledBitmap(file: File, maxW: Int, maxH: Int): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > maxW * 2 ||
+                bounds.outHeight / sampleSize > maxH * 2
+            ) {
+                sampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = max(1, sampleSize)
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -470,5 +570,12 @@ class MainActivity : Activity() {
             value.toFloat(),
             resources.displayMetrics,
         ).toInt()
+    }
+
+    companion object {
+        private const val BACKDROP_DIR_NAME = "MyTVBackdrops"
+        private const val SLIDESHOW_INTERVAL_MS = 30 * 60 * 1000L
+        private const val WEATHER_REFRESH_MS = 15 * 60 * 1000L
+        private const val CROSSFADE_MS = 1200L
     }
 }
