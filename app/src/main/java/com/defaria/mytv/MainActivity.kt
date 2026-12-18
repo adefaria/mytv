@@ -163,6 +163,8 @@ class MainActivity : Activity() {
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(44), dp(30), dp(44), dp(28))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -185,6 +187,8 @@ class MainActivity : Activity() {
         appGridContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -384,16 +388,25 @@ class MainActivity : Activity() {
             return
         }
 
-        val rows = pinnedApps.chunked(GRID_COLUMNS)
+        val columns = when (pinnedApps.size) {
+            in 1..5 -> pinnedApps.size
+            6 -> 3
+            7, 8 -> 4
+            else -> GRID_COLUMNS
+        }
+        val rows = pinnedApps.chunked(columns)
         rows.forEachIndexed { rowIndex, rowApps ->
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
+                clipChildren = false
+                clipToPadding = false
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 ).apply {
-                    if (rowIndex > 0) topMargin = dp(14)
+                    if (rowIndex > 0) topMargin = dp(8)
                 }
             }
 
