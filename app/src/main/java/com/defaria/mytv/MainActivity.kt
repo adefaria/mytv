@@ -191,7 +191,7 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "MyTV"
+            text = "Andrew DeFaria"
             setTextColor(Color.parseColor("#F8FAFC"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -461,16 +461,8 @@ class MainActivity : Activity() {
     private fun refreshWeather() {
         executor.execute {
             try {
-                val geoJson = JSONObject(fetchText("https://ipwho.is/"))
-                if (!geoJson.optBoolean("success", false)) {
-                    throw IllegalStateException("Geolocation lookup failed")
-                }
-                val lat = geoJson.getDouble("latitude")
-                val lon = geoJson.getDouble("longitude")
-                val city = geoJson.optString("city", "Local")
-
                 val weatherUrl =
-                    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                    "https://api.open-meteo.com/v1/forecast?latitude=$SAN_MARCOS_LAT&longitude=$SAN_MARCOS_LON" +
                         "&current=temperature_2m,weather_code&temperature_unit=fahrenheit"
                 val weatherJson = JSONObject(fetchText(weatherUrl))
                 val current = weatherJson.getJSONObject("current")
@@ -480,12 +472,12 @@ class MainActivity : Activity() {
 
                 mainHandler.post {
                     weatherPrimaryView.text = "$icon ${tempF}°F · $desc"
-                    weatherSecondaryView.text = city
+                    weatherSecondaryView.text = WEATHER_CITY
                 }
             } catch (_: Exception) {
                 mainHandler.post {
                     weatherPrimaryView.text = "Weather N/A"
-                    weatherSecondaryView.text = "Offline"
+                    weatherSecondaryView.text = WEATHER_CITY
                 }
             }
         }
@@ -577,5 +569,8 @@ class MainActivity : Activity() {
         private const val SLIDESHOW_INTERVAL_MS = 30 * 60 * 1000L
         private const val WEATHER_REFRESH_MS = 15 * 60 * 1000L
         private const val CROSSFADE_MS = 1200L
+        private const val SAN_MARCOS_LAT = 33.1434
+        private const val SAN_MARCOS_LON = -117.1661
+        private const val WEATHER_CITY = "San Marcos"
     }
 }

@@ -6,7 +6,8 @@ TV_TARGET="${1:-192.168.86.199:5555}"
 echo "Connecting to $TV_TARGET..."
 adb connect "$TV_TARGET" >/dev/null
 
-echo "Re-enabling stock Google TV Launcher (launcherx)..."
+echo "Re-enabling stock Google TV Launcher (launcherx & setupwraith)..."
+adb -s "$TV_TARGET" shell pm enable com.google.android.tungsten.setupwraith
 adb -s "$TV_TARGET" shell pm enable com.google.android.apps.tv.launcherx
 
 echo "Restoring stock Home activity..."
