@@ -1,48 +1,0 @@
-ffmpeg version N-122322-g126d729747 Copyright (c) 2000-2025 the FFmpeg developers
-  built with gcc 13 (Ubuntu 13.3.0-6ubuntu2~24.04.1)
-  configuration: --prefix=/usr/local --enable-nonfree --enable-gpl --enable-cuda-nvcc --enable-libnpp --enable-nvenc --enable-cuvid --enable-ffnvcodec --enable-nvdec --enable-vaapi --enable-openssl --enable-libass --enable-libfreetype --enable-libfontconfig --enable-libfribidi --enable-libdav1d --enable-libvpx --enable-libwebp --enable-libvorbis --enable-libmp3lame --enable-libx264 --enable-libx265 --enable-libfdk-aac --enable-libopus --extra-cflags='-I/usr/local/cuda/include -I/usr/local/include' --extra-ldflags='-L/usr/local/cuda/lib64 -L/usr/local/lib' --extra-libs='-lpthread -lm -lstdc++ -lnuma -ldl'
-  libavutil      60. 21.102 / 60. 21.102
-  libavcodec     62. 23.102 / 62. 23.102
-  libavformat    62.  8.102 / 62.  8.102
-  libavdevice    62.  2.100 / 62.  2.100
-  libavfilter    11. 10.101 / 11. 10.101
-  libswscale      9.  3.100 /  9.  3.100
-  libswresample   6.  2.100 /  6.  2.100
-Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '/tmp/PXL_20261218_214125054.mp4':
-  Metadata:
-    major_brand     : isom
-    minor_version   : 512
-    compatible_brands: isomiso2avc1mp41
-    encoder         : Lavf62.8.102
-    location-eng    : +33.1349-117.2173/
-    location        : +33.1349-117.2173/
-  Duration: 00:03:36.22, start: 0.000000, bitrate: 48272 kb/s
-  Stream #0:0[0x1](eng): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709/bt709/iec61966-2-1, progressive), 3840x2160, 48070 kb/s, SAR 1:1 DAR 16:9, 30 fps, 30 tbr, 90k tbn (default)
-    Metadata:
-      handler_name    : VideoHandle
-  Stream #0:1[0x2](eng): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 192 kb/s, start 0.017000 (default)
-    Metadata:
-      handler_name    : SoundHandle
-Stream mapping:
-  Stream #0:0 -> #0:0 (h264 (native) -> h264 (h264_nvenc))
-  Stream #0:1 -> #0:1 (aac (native) -> aac (native))
-Press [q] to stop, [?] for help
-Output #0, mp4, to '/tmp/PXL_20261218_214125054.temp.mp4':
-  Metadata:
-    major_brand     : isom
-    minor_version   : 512
-    compatible_brands: isomiso2avc1mp41
-    location        : +33.1349-117.2173/
-    location-eng    : +33.1349-117.2173/
-    encoder         : Lavf62.8.102
-  Stream #0:0(eng): Video: h264 (Main) (avc1 / 0x31637661), yuv420p(tv, bt709/bt709/iec61966-2-1, progressive), 3840x2160 [SAR 1:1 DAR 16:9], q=2-31, 2000 kb/s, 30 fps, 15360 tbn (default)
-    Metadata:
-      encoder         : Lavc62.23.102 h264_nvenc
-      handler_name    : VideoHandle
-    Side data:
-      CPB properties: bitrate max/min/avg: 4000000/0/2000000 buffer size: 8000000 vbv_delay: N/A
-  Stream #0:1(eng): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s (default)
-    Metadata:
-      encoder         : Lavc62.23.102 aac
-      handler_name    : SoundHandle
-frame=    0 fps=0.0 q=0.0 size=       0KiB time=N/A bitrate=N/A speed=N/A elapsed=0:00:00.50    frame=   36 fps= 36 q=30.0 size=    1536KiB time=00:00:01.10 bitrate=11439.4kbits/s speed= 1.1x elapsed=0:00:01.00    frame=   95 fps= 63 q=26.0 size=    3840KiB time=00:00:03.06 bitrate=10257.9kbits/s speed=2.04x elapsed=0:00:01.50    frame=  155 fps= 77 q=26.0 size=    5888KiB time=00:00:05.06 bitrate=9520.0kbits/s speed=2.53x elapsed=0:00:02.00    frame=  214 fps= 86 q=23.0 size=    7936KiB time=00:00:07.03 bitrate=9243.4kbits/s speed=2.81x elapsed=0:00:02.50    frame=  274 fps= 91 q=30.0 size=   10240KiB time=00:00:09.03 bitrate=9286.3kbits/s speed=3.01x elapsed=0:00:03.00    frame=  333 fps= 95 q=26.0 size=   14592KiB time=00:00:11.00 bitrate=10867.1kbits/s speed=3.14x elapsed=0:00:03.50    frame=  392 fps= 98 q=23.0 size=   16896KiB time=00:00:12.96 bitrate=10674.5kbits/s speed=3.24x elapsed=0:00:04.00    frame=  452 fps=100 q=23.0 size=   18944KiB time=00:00:14.96 bitrate=10369.0kbits/s speed=3.33x elapsed=0:00:04.50    frame=  511 fps=102 q=26.0 size=   22528KiB time=00:00:16.93 bitrate=10898.6kbits/s speed=3.39x elapsed=0:00:05.00    frame=  570 fps=104 q=23.0 size=   26112KiB time=00:00:18.90 bitrate=11318.0kbits/s speed=3.44x elapsed=0:00:05.50    frame=  629 fps=105 q=30.0 size=   30976KiB time=00:00:20.86 bitrate=12160.8kbits/s speed=3.48x elapsed=0:00:06.00    

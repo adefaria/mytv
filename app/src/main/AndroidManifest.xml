@@ -14,6 +14,7 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="false"
@@ -55,5 +56,9 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/remote_button_service_config" />
         </service>
+
+        <service
+            android:name=".DoorbellOverlayService"
+            android:exported="false" />
     </application>
 </manifest>

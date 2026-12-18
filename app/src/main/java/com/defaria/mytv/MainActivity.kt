@@ -96,6 +96,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         setContentView(buildRootView())
+        startService(Intent(this, DoorbellOverlayService::class.java))
         rebuildAppGrid()
         mainHandler.post(weatherRefreshRunnable)
         loadBackdropCatalogAndStart()
@@ -239,8 +240,20 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
 
+        val versionLabel = TextView(this).apply {
+            val vName = try {
+                packageManager.getPackageInfo(packageName, 0).versionName
+            } catch (_: Exception) {
+                ""
+            }
+            text = if (vName.isNullOrBlank()) "" else "v$vName"
+            setTextColor(Color.parseColor("#64748B"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        }
+
         titleBox.addView(title)
         titleBox.addView(subtitle)
+        titleBox.addView(versionLabel)
 
         secondaryWeatherBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -538,6 +551,7 @@ class MainActivity : Activity() {
         val options = arrayOf(
             "Add / Remove Home Apps",
             "Remap Remote Buttons",
+            "Test Front Door PiP",
             "Set Primary Weather Location",
             "Set Secondary Weather Location",
             "Remove Secondary Weather Location",
@@ -548,9 +562,14 @@ class MainActivity : Activity() {
                 when (which) {
                     0 -> showManageHomeAppsDialog()
                     1 -> showRemapButtonsDialog()
-                    2 -> showWeatherLocationPrompt(isPrimary = true)
-                    3 -> showWeatherLocationPrompt(isPrimary = false)
-                    4 -> {
+                    2 -> startService(
+                        Intent(this, DoorbellOverlayService::class.java).apply {
+                            action = DoorbellOverlayService.ACTION_SHOW_DOORBELL
+                        },
+                    )
+                    3 -> showWeatherLocationPrompt(isPrimary = true)
+                    4 -> showWeatherLocationPrompt(isPrimary = false)
+                    5 -> {
                         clearWeatherLocation(isPrimary = false)
                         refreshAllWeather()
                     }
