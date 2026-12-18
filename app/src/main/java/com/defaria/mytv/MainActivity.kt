@@ -3,6 +3,7 @@ package com.defaria.mytv
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -20,16 +21,19 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -41,20 +45,34 @@ class MainActivity : Activity() {
         val packageName: String,
     )
 
-    private val curatedApps = listOf(
-        TvApp("YouTube", "com.google.android.youtube.tv"),
-        TvApp("Jellyfin", "org.jellyfin.androidtv"),
-        TvApp("Jellywatch", "com.jellywatch.tv"),
-        TvApp("Plex", "com.plexapp.android"),
-        TvApp("Prime Video", "com.amazon.amazonvideo.livingroom"),
+    private data class WeatherLocation(
+        val name: String,
+        val lat: Double,
+        val lon: Double,
+    )
+
+    private val defaultPinnedPackages = listOf(
+        "com.google.android.youtube.tv",
+        "org.jellyfin.androidtv",
+        "com.jellywatch.tv",
+        "com.plexapp.android",
+        "com.amazon.amazonvideo.livingroom",
     )
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private lateinit var prefs: SharedPreferences
+    private lateinit var appGridContainer: LinearLayout
+
     private var firstCard: View? = null
-    private lateinit var weatherPrimaryView: TextView
-    private lateinit var weatherSecondaryView: TextView
+    private lateinit var primaryWeatherBox: LinearLayout
+    private lateinit var primaryWeatherLine1: TextView
+    private lateinit var primaryWeatherLine2: TextView
+    private lateinit var secondaryWeatherBox: LinearLayout
+    private lateinit var secondaryWeatherLine1: TextView
+    private lateinit var secondaryWeatherLine2: TextView
+
     private lateinit var backdropA: ImageView
     private lateinit var backdropB: ImageView
     private var activeBackdropIsA = false
@@ -64,7 +82,7 @@ class MainActivity : Activity() {
 
     private val weatherRefreshRunnable = object : Runnable {
         override fun run() {
-            refreshWeather()
+            refreshAllWeather()
             mainHandler.postDelayed(this, WEATHER_REFRESH_MS)
         }
     }
@@ -78,7 +96,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         setContentView(buildRootView())
+        rebuildAppGrid()
         mainHandler.post(weatherRefreshRunnable)
         loadBackdropCatalogAndStart()
     }
@@ -163,7 +183,15 @@ class MainActivity : Activity() {
             },
         )
 
-        content.addView(buildAppGrid(curatedApps, columns = 5))
+        appGridContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        content.addView(appGridContainer)
 
         content.addView(
             View(this).apply {
@@ -202,7 +230,30 @@ class MainActivity : Activity() {
             )
         }
 
-        val weatherBox = LinearLayout(this).apply {
+        secondaryWeatherBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginEnd = dp(24)
+            }
+        }
+        secondaryWeatherLine1 = TextView(this).apply {
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        secondaryWeatherLine2 = TextView(this).apply {
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+        secondaryWeatherBox.addView(secondaryWeatherLine1)
+        secondaryWeatherBox.addView(secondaryWeatherLine2)
+
+        primaryWeatherBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
             layoutParams = LinearLayout.LayoutParams(
@@ -212,28 +263,24 @@ class MainActivity : Activity() {
                 marginEnd = dp(28)
             }
         }
-
-        weatherPrimaryView = TextView(this).apply {
+        primaryWeatherLine1 = TextView(this).apply {
             text = "Weather..."
             setTextColor(Color.parseColor("#E2E8F0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-
-        weatherSecondaryView = TextView(this).apply {
-            text = "Locating..."
+        primaryWeatherLine2 = TextView(this).apply {
+            text = "San Marcos"
             setTextColor(Color.parseColor("#CBD5E1"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
-
-        weatherBox.addView(weatherPrimaryView)
-        weatherBox.addView(weatherSecondaryView)
+        primaryWeatherBox.addView(primaryWeatherLine1)
+        primaryWeatherBox.addView(primaryWeatherLine2)
 
         val clockBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
         }
-
         val timeClock = TextClock(this).apply {
             format12Hour = "h:mm a"
             format24Hour = "HH:mm"
@@ -241,34 +288,68 @@ class MainActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-
         val dateClock = TextClock(this).apply {
             format12Hour = "EEE, MMM d"
             format24Hour = "EEE, MMM d"
             setTextColor(Color.parseColor("#CBD5E1"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
-
         clockBox.addView(timeClock)
         clockBox.addView(dateClock)
 
         header.addView(title)
-        header.addView(weatherBox)
+        header.addView(secondaryWeatherBox)
+        header.addView(primaryWeatherBox)
         header.addView(clockBox)
         return header
     }
 
-    private fun buildAppGrid(apps: List<TvApp>, columns: Int): View {
-        val grid = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            )
+    private fun getPinnedPackages(): List<String> {
+        val raw = prefs.getString(KEY_PINNED_PACKAGES, null)
+        if (raw.isNullOrBlank()) {
+            return defaultPinnedPackages
+        }
+        val list = mutableListOf<String>()
+        val arr = JSONArray(raw)
+        for (i in 0 until arr.length()) {
+            list.add(arr.getString(i))
+        }
+        return list
+    }
+
+    private fun savePinnedPackages(packages: List<String>) {
+        val arr = JSONArray()
+        packages.forEach { arr.put(it) }
+        prefs.edit().putString(KEY_PINNED_PACKAGES, arr.toString()).apply()
+        rebuildAppGrid()
+    }
+
+    private fun resolveTvApp(packageName: String): TvApp? {
+        return try {
+            val info = packageManager.getApplicationInfo(packageName, 0)
+            val label = packageManager.getApplicationLabel(info).toString()
+            TvApp(label, packageName)
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+
+    private fun rebuildAppGrid() {
+        appGridContainer.removeAllViews()
+        firstCard = null
+
+        val pinnedApps = getPinnedPackages().mapNotNull { resolveTvApp(it) }
+        if (pinnedApps.isEmpty()) {
+            val emptyHint = TextView(this).apply {
+                text = "No apps pinned. Select Customize below to add apps."
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            }
+            appGridContainer.addView(emptyHint)
+            return
         }
 
-        val rows = apps.chunked(columns)
+        val rows = pinnedApps.chunked(GRID_COLUMNS)
         rows.forEachIndexed { rowIndex, rowApps ->
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -290,10 +371,10 @@ class MainActivity : Activity() {
                 rowLayout.addView(card)
             }
 
-            grid.addView(rowLayout)
+            appGridContainer.addView(rowLayout)
         }
 
-        return grid
+        firstCard?.requestFocus()
     }
 
     private fun buildAppCard(app: TvApp, isLastInRow: Boolean): View {
@@ -313,6 +394,10 @@ class MainActivity : Activity() {
             }
             setOnClickListener {
                 launchApp(app.packageName, app.label)
+            }
+            setOnLongClickListener {
+                showCardActionsDialog(app)
+                true
             }
         }
 
@@ -346,6 +431,46 @@ class MainActivity : Activity() {
         return card
     }
 
+    private fun showCardActionsDialog(app: TvApp) {
+        val current = getPinnedPackages().toMutableList()
+        val idx = current.indexOf(app.packageName)
+        val options = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+
+        options.add("Open ${app.label}")
+        actions.add { launchApp(app.packageName, app.label) }
+
+        if (idx > 0) {
+            options.add("Move Left")
+            actions.add {
+                current[idx] = current[idx - 1].also { current[idx - 1] = current[idx] }
+                savePinnedPackages(current)
+            }
+        }
+        if (idx in 0 until current.lastIndex) {
+            options.add("Move Right")
+            actions.add {
+                current[idx] = current[idx + 1].also { current[idx + 1] = current[idx] }
+                savePinnedPackages(current)
+            }
+        }
+        if (idx >= 0) {
+            options.add("Remove from Home")
+            actions.add {
+                current.removeAt(idx)
+                savePinnedPackages(current)
+            }
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(app.label)
+            .setItems(options.toTypedArray()) { _, which ->
+                actions[which].invoke()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun buildFooter(): View {
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -354,6 +479,12 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             )
+        }
+
+        val customizeBtn = buildPillButton("Customize") {
+            showCustomizeDialog()
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(12)
         }
 
         val nextPhotoBtn = buildPillButton("Next Photo") {
@@ -374,10 +505,168 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
 
+        footer.addView(customizeBtn)
         footer.addView(nextPhotoBtn)
         footer.addView(allAppsBtn)
         footer.addView(settingsBtn)
         return footer
+    }
+
+    private fun showCustomizeDialog() {
+        val options = arrayOf(
+            "Add / Remove Home Apps",
+            "Set Primary Weather Location",
+            "Set Secondary Weather Location",
+            "Remove Secondary Weather Location",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Customize")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> showManageHomeAppsDialog()
+                    1 -> showWeatherLocationPrompt(isPrimary = true)
+                    2 -> showWeatherLocationPrompt(isPrimary = false)
+                    3 -> {
+                        clearWeatherLocation(isPrimary = false)
+                        refreshAllWeather()
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showManageHomeAppsDialog() {
+        val launchable = getAllLaunchableApps()
+        val pinned = getPinnedPackages().toMutableSet()
+        val labels = launchable.map { it.label }.toTypedArray()
+        val checked = launchable.map { it.packageName in pinned }.toBooleanArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Home Screen Apps")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("Save") { _, _ ->
+                val existingOrder = getPinnedPackages()
+                val selectedSet = launchable
+                    .filterIndexed { i, _ -> checked[i] }
+                    .map { it.packageName }
+                    .toSet()
+
+                val updated = mutableListOf<String>()
+                existingOrder.filterTo(updated) { it in selectedSet }
+                launchable
+                    .map { it.packageName }
+                    .filterTo(updated) { it in selectedSet && it !in updated }
+
+                savePinnedPackages(updated)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showWeatherLocationPrompt(isPrimary: Boolean) {
+        val input = EditText(this).apply {
+            hint = "City name or ZIP (e.g. San Marcos)"
+            setSingleLine()
+        }
+        val title = if (isPrimary) "Primary Weather Location" else "Secondary Weather Location"
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(input)
+            .setPositiveButton("Search") { _, _ ->
+                val query = input.text.toString().trim()
+                if (query.isNotEmpty()) {
+                    searchWeatherCities(query, isPrimary)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun searchWeatherCities(query: String, isPrimary: Boolean) {
+        executor.execute {
+            try {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val url =
+                    "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=5&language=en&format=json"
+                val json = JSONObject(fetchText(url))
+                val results = json.optJSONArray("results")
+                if (results == null || results.length() == 0) {
+                    mainHandler.post {
+                        Toast.makeText(this, "No locations found for '$query'", Toast.LENGTH_SHORT).show()
+                    }
+                    return@execute
+                }
+
+                val candidates = mutableListOf<Pair<String, WeatherLocation>>()
+                for (i in 0 until results.length()) {
+                    val item = results.getJSONObject(i)
+                    val name = item.getString("name")
+                    val admin1 = item.optString("admin1", "")
+                    val country = item.optString("country_code", "")
+                    val display = listOf(name, admin1, country)
+                        .filter { it.isNotBlank() }
+                        .joinToString(", ")
+                    candidates.add(
+                        display to WeatherLocation(
+                            name = name,
+                            lat = item.getDouble("latitude"),
+                            lon = item.getDouble("longitude"),
+                        ),
+                    )
+                }
+
+                mainHandler.post {
+                    AlertDialog.Builder(this)
+                        .setTitle("Select Location")
+                        .setItems(candidates.map { it.first }.toTypedArray()) { _, which ->
+                            saveWeatherLocation(isPrimary, candidates[which].second)
+                            refreshAllWeather()
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    Toast.makeText(this, "Location search failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun getWeatherLocation(isPrimary: Boolean): WeatherLocation? {
+        val prefix = if (isPrimary) "weather_primary" else "weather_secondary"
+        val name = prefs.getString("${prefix}_name", null)
+        if (name == null) {
+            return if (isPrimary) {
+                WeatherLocation(DEFAULT_CITY, SAN_MARCOS_LAT, SAN_MARCOS_LON)
+            } else {
+                null
+            }
+        }
+        val lat = prefs.getFloat("${prefix}_lat", 0f).toDouble()
+        val lon = prefs.getFloat("${prefix}_lon", 0f).toDouble()
+        return WeatherLocation(name, lat, lon)
+    }
+
+    private fun saveWeatherLocation(isPrimary: Boolean, loc: WeatherLocation) {
+        val prefix = if (isPrimary) "weather_primary" else "weather_secondary"
+        prefs.edit()
+            .putString("${prefix}_name", loc.name)
+            .putFloat("${prefix}_lat", loc.lat.toFloat())
+            .putFloat("${prefix}_lon", loc.lon.toFloat())
+            .apply()
+    }
+
+    private fun clearWeatherLocation(isPrimary: Boolean) {
+        val prefix = if (isPrimary) "weather_primary" else "weather_secondary"
+        prefs.edit()
+            .remove("${prefix}_name")
+            .remove("${prefix}_lat")
+            .remove("${prefix}_lon")
+            .apply()
     }
 
     private fun buildPillButton(label: String, onClick: () -> Unit): TextView {
@@ -458,11 +747,28 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun refreshWeather() {
+    private fun refreshAllWeather() {
+        val primary = getWeatherLocation(isPrimary = true) ?: return
+        fetchWeatherForLocation(primary, primaryWeatherLine1, primaryWeatherLine2)
+
+        val secondary = getWeatherLocation(isPrimary = false)
+        if (secondary == null) {
+            secondaryWeatherBox.visibility = View.GONE
+        } else {
+            secondaryWeatherBox.visibility = View.VISIBLE
+            fetchWeatherForLocation(secondary, secondaryWeatherLine1, secondaryWeatherLine2)
+        }
+    }
+
+    private fun fetchWeatherForLocation(
+        loc: WeatherLocation,
+        line1View: TextView,
+        line2View: TextView,
+    ) {
         executor.execute {
             try {
                 val weatherUrl =
-                    "https://api.open-meteo.com/v1/forecast?latitude=$SAN_MARCOS_LAT&longitude=$SAN_MARCOS_LON" +
+                    "https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}" +
                         "&current=temperature_2m,weather_code&temperature_unit=fahrenheit"
                 val weatherJson = JSONObject(fetchText(weatherUrl))
                 val current = weatherJson.getJSONObject("current")
@@ -471,13 +777,13 @@ class MainActivity : Activity() {
                 val (icon, desc) = describeWmoCode(code)
 
                 mainHandler.post {
-                    weatherPrimaryView.text = "$icon ${tempF}°F · $desc"
-                    weatherSecondaryView.text = WEATHER_CITY
+                    line1View.text = "$icon ${tempF}°F · $desc"
+                    line2View.text = loc.name
                 }
             } catch (_: Exception) {
                 mainHandler.post {
-                    weatherPrimaryView.text = "Weather N/A"
-                    weatherSecondaryView.text = WEATHER_CITY
+                    line1View.text = "Weather N/A"
+                    line2View.text = loc.name
                 }
             }
         }
@@ -530,8 +836,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showAllAppsDialog() {
-        val launchable = packageManager.getInstalledApplications(0)
+    private fun getAllLaunchableApps(): List<TvApp> {
+        return packageManager.getInstalledApplications(0)
             .filter { appInfo ->
                 appInfo.packageName != packageName &&
                     (packageManager.getLeanbackLaunchIntentForPackage(appInfo.packageName) != null ||
@@ -544,7 +850,10 @@ class MainActivity : Activity() {
                 )
             }
             .sortedBy { it.label.lowercase() }
+    }
 
+    private fun showAllAppsDialog() {
+        val launchable = getAllLaunchableApps()
         val labels = launchable.map { it.label }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("Installed Apps")
@@ -565,12 +874,15 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val PREFS_NAME = "mytv_prefs"
+        private const val KEY_PINNED_PACKAGES = "pinned_packages"
+        private const val GRID_COLUMNS = 5
         private const val BACKDROP_DIR_NAME = "MyTVBackdrops"
         private const val SLIDESHOW_INTERVAL_MS = 30 * 60 * 1000L
         private const val WEATHER_REFRESH_MS = 15 * 60 * 1000L
         private const val CROSSFADE_MS = 1200L
         private const val SAN_MARCOS_LAT = 33.1434
         private const val SAN_MARCOS_LON = -117.1661
-        private const val WEATHER_CITY = "San Marcos"
+        private const val DEFAULT_CITY = "San Marcos"
     }
 }
