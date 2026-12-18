@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_service_desc">Intercepts hardware remote shortcut buttons (Star, Free TV, YouTube, Netflix, Disney+) so MyTV can launch your chosen apps.</string>
+</resources>

@@ -537,6 +537,7 @@ class MainActivity : Activity() {
     private fun showCustomizeDialog() {
         val options = arrayOf(
             "Add / Remove Home Apps",
+            "Remap Remote Buttons",
             "Set Primary Weather Location",
             "Set Secondary Weather Location",
             "Remove Secondary Weather Location",
@@ -546,15 +547,88 @@ class MainActivity : Activity() {
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> showManageHomeAppsDialog()
-                    1 -> showWeatherLocationPrompt(isPrimary = true)
-                    2 -> showWeatherLocationPrompt(isPrimary = false)
-                    3 -> {
+                    1 -> showRemapButtonsDialog()
+                    2 -> showWeatherLocationPrompt(isPrimary = true)
+                    3 -> showWeatherLocationPrompt(isPrimary = false)
+                    4 -> {
                         clearWeatherLocation(isPrimary = false)
                         refreshAllWeather()
                     }
                 }
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showRemapButtonsDialog() {
+        val mappings = RemoteButtonService.getMappings(this).entries.toList()
+        val items = mutableListOf("+ Map New Remote Button")
+        mappings.forEach { (keyCode, pkg) ->
+            val appName = resolveTvApp(pkg)?.label ?: pkg
+            items.add("${RemoteButtonService.formatKeyName(keyCode)} → $appName")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Remote Button Mappings")
+            .setItems(items.toTypedArray()) { _, which ->
+                if (which == 0) {
+                    captureRemoteButton()
+                } else {
+                    val (keyCode, pkg) = mappings[which - 1]
+                    val appName = resolveTvApp(pkg)?.label ?: pkg
+                    AlertDialog.Builder(this)
+                        .setTitle(RemoteButtonService.formatKeyName(keyCode))
+                        .setMessage("Currently launches: $appName")
+                        .setPositiveButton("Change App") { _, _ ->
+                            chooseAppForKeyCode(keyCode)
+                        }
+                        .setNegativeButton("Remove") { _, _ ->
+                            RemoteButtonService.removeMapping(this, keyCode)
+                            showRemapButtonsDialog()
+                        }
+                        .setNeutralButton("Cancel", null)
+                        .show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun captureRemoteButton() {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Press Remote Button")
+            .setMessage("Press the button on your remote (Star, Free TV, YouTube, Netflix, Disney+, etc.) that you want to remap.")
+            .setNegativeButton("Cancel") { _, _ ->
+                RemoteButtonService.captureListener = null
+            }
+            .setOnCancelListener {
+                RemoteButtonService.captureListener = null
+            }
+            .create()
+
+        RemoteButtonService.captureListener = { keyCode ->
+            dialog.dismiss()
+            chooseAppForKeyCode(keyCode)
+        }
+        dialog.show()
+    }
+
+    private fun chooseAppForKeyCode(keyCode: Int) {
+        val launchable = getAllLaunchableApps()
+        val labels = launchable.map { it.label }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Map ${RemoteButtonService.formatKeyName(keyCode)} to:")
+            .setItems(labels) { _, which ->
+                val chosen = launchable[which]
+                RemoteButtonService.setMapping(this, keyCode, chosen.packageName)
+                Toast.makeText(
+                    this,
+                    "Mapped ${RemoteButtonService.formatKeyName(keyCode)} → ${chosen.label}",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                showRemapButtonsDialog()
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
