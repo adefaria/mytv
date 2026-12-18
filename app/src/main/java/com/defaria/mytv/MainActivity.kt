@@ -7,19 +7,27 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.widget.HorizontalScrollView
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
 
@@ -36,11 +44,31 @@ class MainActivity : Activity() {
         TvApp("Prime Video", "com.amazon.amazonvideo.livingroom"),
     )
 
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private var firstCard: View? = null
+    private lateinit var weatherPrimaryView: TextView
+    private lateinit var weatherSecondaryView: TextView
+    private lateinit var backgroundImageView: ImageView
+
+    private val weatherRefreshRunnable = object : Runnable {
+        override fun run() {
+            refreshWeather()
+            mainHandler.postDelayed(this, 15 * 60 * 1000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildRootView())
+        mainHandler.post(weatherRefreshRunnable)
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(weatherRefreshRunnable)
+        executor.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -49,7 +77,6 @@ class MainActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        // Prevent Back from exiting when used as Home screen.
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             return true
         }
@@ -57,36 +84,70 @@ class MainActivity : Activity() {
     }
 
     private fun buildRootView(): View {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val rootFrame = FrameLayout(this)
+
+        backgroundImageView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
             setBackgroundResource(R.drawable.bg_gradient)
-            setPadding(dp(48), dp(36), dp(48), dp(32))
-        }
-
-        root.addView(buildHeader())
-
-        val spacerTop = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f,
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
             )
         }
-        root.addView(spacerTop)
+        rootFrame.addView(backgroundImageView)
 
-        root.addView(buildCuratedRow())
-
-        val spacerBottom = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f,
+        val scrim = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#88090D16"),
+                    Color.parseColor("#B8090D16"),
+                    Color.parseColor("#D8090D16"),
+                ),
+            )
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
             )
         }
-        root.addView(spacerBottom)
+        rootFrame.addView(scrim)
 
-        root.addView(buildFooter())
-        return root
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(44), dp(30), dp(44), dp(28))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+
+        content.addView(buildHeader())
+
+        content.addView(
+            View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f,
+                )
+            },
+        )
+
+        content.addView(buildAppGrid(curatedApps, columns = 5))
+
+        content.addView(
+            View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    0.35f,
+                )
+            },
+        )
+
+        content.addView(buildFooter())
+        rootFrame.addView(content)
+        return rootFrame
     }
 
     private fun buildHeader(): View {
@@ -102,7 +163,7 @@ class MainActivity : Activity() {
         val title = TextView(this).apply {
             text = "MyTV"
             setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(
                 0,
@@ -110,6 +171,33 @@ class MainActivity : Activity() {
                 1f,
             )
         }
+
+        val weatherBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginEnd = dp(28)
+            }
+        }
+
+        weatherPrimaryView = TextView(this).apply {
+            text = "Weather..."
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+
+        weatherSecondaryView = TextView(this).apply {
+            text = "Locating..."
+            setTextColor(Color.parseColor("#94A3B8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        }
+
+        weatherBox.addView(weatherPrimaryView)
+        weatherBox.addView(weatherSecondaryView)
 
         val clockBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -120,7 +208,7 @@ class MainActivity : Activity() {
             format12Hour = "h:mm a"
             format24Hour = "HH:mm"
             setTextColor(Color.parseColor("#F8FAFC"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
 
@@ -128,55 +216,66 @@ class MainActivity : Activity() {
             format12Hour = "EEE, MMM d"
             format24Hour = "EEE, MMM d"
             setTextColor(Color.parseColor("#94A3B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
 
         clockBox.addView(timeClock)
         clockBox.addView(dateClock)
 
         header.addView(title)
+        header.addView(weatherBox)
         header.addView(clockBox)
         return header
     }
 
-    private fun buildCuratedRow(): View {
-        val scroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(dp(8), dp(16), dp(8), dp(16))
+    private fun buildAppGrid(apps: List<TvApp>, columns: Int): View {
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             )
         }
 
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        curatedApps.forEachIndexed { index, app ->
-            val card = buildAppCard(app)
-            if (index == 0) {
-                firstCard = card
+        val rows = apps.chunked(columns)
+        rows.forEachIndexed { rowIndex, rowApps ->
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (rowIndex > 0) topMargin = dp(14)
+                }
             }
-            row.addView(card)
+
+            rowApps.forEachIndexed { colIndex, app ->
+                val isLastInRow = colIndex == rowApps.lastIndex
+                val card = buildAppCard(app, isLastInRow)
+                if (rowIndex == 0 && colIndex == 0) {
+                    firstCard = card
+                }
+                rowLayout.addView(card)
+            }
+
+            grid.addView(rowLayout)
         }
 
-        scroll.addView(row)
-        return scroll
+        return grid
     }
 
-    private fun buildAppCard(app: TvApp): View {
+    private fun buildAppCard(app: TvApp, isLastInRow: Boolean): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             isFocusable = true
             isFocusableInTouchMode = true
             setBackgroundResource(R.drawable.card_bg)
-            setPadding(dp(16), dp(16), dp(16), dp(14))
-            layoutParams = LinearLayout.LayoutParams(dp(180), dp(148)).apply {
-                marginEnd = dp(20)
+            setPadding(dp(12), dp(12), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(dp(146), dp(112)).apply {
+                if (!isLastInRow) marginEnd = dp(14)
             }
             setOnFocusChangeListener { v, hasFocus ->
                 val scale = if (hasFocus) 1.07f else 1.0f
@@ -189,7 +288,7 @@ class MainActivity : Activity() {
 
         val artwork = loadAppArtwork(app.packageName)
         val iconView = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(132), dp(76))
+            layoutParams = LinearLayout.LayoutParams(dp(106), dp(58))
             scaleType = ImageView.ScaleType.FIT_CENTER
             if (artwork != null) {
                 setImageDrawable(artwork)
@@ -199,7 +298,7 @@ class MainActivity : Activity() {
         val labelView = TextView(this).apply {
             text = app.label
             setTextColor(Color.parseColor("#E2E8F0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 1
@@ -208,7 +307,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                topMargin = dp(10)
+                topMargin = dp(8)
             }
         }
 
@@ -249,13 +348,73 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
             setBackgroundResource(R.drawable.pill_bg)
             setTextColor(Color.parseColor("#E2E8F0"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(dp(16), dp(7), dp(16), dp(7))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             )
             setOnClickListener { onClick() }
+        }
+    }
+
+    private fun refreshWeather() {
+        executor.execute {
+            try {
+                val geoJson = JSONObject(fetchText("https://ipwho.is/"))
+                if (!geoJson.optBoolean("success", false)) {
+                    throw IllegalStateException("Geolocation lookup failed")
+                }
+                val lat = geoJson.getDouble("latitude")
+                val lon = geoJson.getDouble("longitude")
+                val city = geoJson.optString("city", "Local")
+
+                val weatherUrl =
+                    "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                        "&current=temperature_2m,weather_code&temperature_unit=fahrenheit"
+                val weatherJson = JSONObject(fetchText(weatherUrl))
+                val current = weatherJson.getJSONObject("current")
+                val tempF = current.getDouble("temperature_2m").roundToInt()
+                val code = current.getInt("weather_code")
+                val (icon, desc) = describeWmoCode(code)
+
+                mainHandler.post {
+                    weatherPrimaryView.text = "$icon ${tempF}°F · $desc"
+                    weatherSecondaryView.text = city
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    weatherPrimaryView.text = "Weather N/A"
+                    weatherSecondaryView.text = "Offline"
+                }
+            }
+        }
+    }
+
+    private fun fetchText(urlString: String): String {
+        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 6000
+            readTimeout = 6000
+            requestMethod = "GET"
+        }
+        return try {
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun describeWmoCode(code: Int): Pair<String, String> {
+        return when (code) {
+            0 -> "☀️" to "Clear"
+            1, 2 -> "⛅" to "Partly Cloudy"
+            3 -> "☁️" to "Overcast"
+            45, 48 -> "🌫️" to "Fog"
+            51, 53, 55, 56, 57 -> "🌦️" to "Drizzle"
+            61, 63, 65, 66, 67, 80, 81, 82 -> "🌧️" to "Rain"
+            71, 73, 75, 77, 85, 86 -> "❄️" to "Snow"
+            95, 96, 99 -> "⛈️" to "Storm"
+            else -> "🌡️" to "Fair"
         }
     }
 
