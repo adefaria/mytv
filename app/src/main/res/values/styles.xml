@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MyTV" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@drawable/bg_gradient</item>
+        <item name="android:colorBackground">#0B0F17</item>
+        <item name="android:textColorPrimary">#F3F4F6</item>
+    </style>
+</resources>
