@@ -31,8 +31,6 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -234,12 +232,17 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
             visibility = View.GONE
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setBackgroundResource(R.drawable.weather_box_bg)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                marginEnd = dp(24)
+                marginEnd = dp(12)
             }
+            setOnClickListener { openWeatherDetail(isPrimary = false) }
         }
         secondaryWeatherLine1 = TextView(this).apply {
             setTextColor(Color.parseColor("#E2E8F0"))
@@ -256,12 +259,17 @@ class MainActivity : Activity() {
         primaryWeatherBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setBackgroundResource(R.drawable.weather_box_bg)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                marginEnd = dp(28)
+                marginEnd = dp(16)
             }
+            setOnClickListener { openWeatherDetail(isPrimary = true) }
         }
         primaryWeatherLine1 = TextView(this).apply {
             text = "Weather..."
@@ -591,7 +599,7 @@ class MainActivity : Activity() {
                 val encoded = URLEncoder.encode(query, "UTF-8")
                 val url =
                     "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=5&language=en&format=json"
-                val json = JSONObject(fetchText(url))
+                val json = JSONObject(WeatherUtils.fetchText(url))
                 val results = json.optJSONArray("results")
                 if (results == null || results.length() == 0) {
                     mainHandler.post {
@@ -747,6 +755,16 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun openWeatherDetail(isPrimary: Boolean) {
+        val loc = getWeatherLocation(isPrimary) ?: return
+        val intent = Intent(this, WeatherDetailActivity::class.java).apply {
+            putExtra(WeatherDetailActivity.EXTRA_CITY_NAME, loc.name)
+            putExtra(WeatherDetailActivity.EXTRA_LAT, loc.lat)
+            putExtra(WeatherDetailActivity.EXTRA_LON, loc.lon)
+        }
+        startActivity(intent)
+    }
+
     private fun refreshAllWeather() {
         val primary = getWeatherLocation(isPrimary = true) ?: return
         fetchWeatherForLocation(primary, primaryWeatherLine1, primaryWeatherLine2)
@@ -770,11 +788,11 @@ class MainActivity : Activity() {
                 val weatherUrl =
                     "https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}" +
                         "&current=temperature_2m,weather_code&temperature_unit=fahrenheit"
-                val weatherJson = JSONObject(fetchText(weatherUrl))
+                val weatherJson = JSONObject(WeatherUtils.fetchText(weatherUrl))
                 val current = weatherJson.getJSONObject("current")
                 val tempF = current.getDouble("temperature_2m").roundToInt()
                 val code = current.getInt("weather_code")
-                val (icon, desc) = describeWmoCode(code)
+                val (icon, desc) = WeatherUtils.describeWmoCode(code)
 
                 mainHandler.post {
                     line1View.text = "$icon ${tempF}°F · $desc"
@@ -786,33 +804,6 @@ class MainActivity : Activity() {
                     line2View.text = loc.name
                 }
             }
-        }
-    }
-
-    private fun fetchText(urlString: String): String {
-        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 6000
-            readTimeout = 6000
-            requestMethod = "GET"
-        }
-        return try {
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun describeWmoCode(code: Int): Pair<String, String> {
-        return when (code) {
-            0 -> "☀️" to "Clear"
-            1, 2 -> "⛅" to "Partly Cloudy"
-            3 -> "☁️" to "Overcast"
-            45, 48 -> "🌫️" to "Fog"
-            51, 53, 55, 56, 57 -> "🌦️" to "Drizzle"
-            61, 63, 65, 66, 67, 80, 81, 82 -> "🌧️" to "Rain"
-            71, 73, 75, 77, 85, 86 -> "❄️" to "Snow"
-            95, 96, 99 -> "⛈️" to "Storm"
-            else -> "🌡️" to "Fair"
         }
     }
 
