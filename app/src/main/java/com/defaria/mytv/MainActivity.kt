@@ -49,13 +49,18 @@ class MainActivity : Activity() {
         val lon: Double,
     )
 
-    private val defaultPinnedPackages = listOf(
-        "com.google.android.youtube.tv",
-        "org.jellyfin.androidtv",
-        "com.jellywatch.tv",
-        "com.plexapp.android",
-        "com.amazon.amazonvideo.livingroom",
-    )
+    private fun defaultPinnedPackages(): List<String> {
+        val candidates = listOf(
+            listOf("com.google.android.youtube.tv", "com.amazon.firetv.youtube"),
+            listOf("org.jellyfin.androidtv"),
+            listOf("com.jellywatch.tv"),
+            listOf("com.plexapp.android"),
+            listOf("com.amazon.amazonvideo.livingroom", "com.amazon.avod"),
+        )
+        return candidates.mapNotNull { group ->
+            group.firstOrNull { resolveTvApp(it) != null }
+        }
+    }
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -346,7 +351,7 @@ class MainActivity : Activity() {
     private fun getPinnedPackages(): List<String> {
         val raw = prefs.getString(KEY_PINNED_PACKAGES, null)
         if (raw.isNullOrBlank()) {
-            return defaultPinnedPackages
+            return defaultPinnedPackages()
         }
         val list = mutableListOf<String>()
         val arr = JSONArray(raw)

@@ -19,7 +19,8 @@ adb -s "$TV_TARGET" shell "mkdir -p '$DEST_DIR'"
 echo "Syncing backdrops from $SRC_DIR..."
 adb -s "$TV_TARGET" push "$SRC_DIR/." "$DEST_DIR/"
 
-echo "Granting READ_MEDIA_IMAGES to com.defaria.mytv..."
-adb -s "$TV_TARGET" shell pm grant com.defaria.mytv android.permission.READ_MEDIA_IMAGES || true
+echo "Granting storage permissions to com.defaria.mytv..."
+adb -s "$TV_TARGET" shell pm grant com.defaria.mytv android.permission.READ_MEDIA_IMAGES 2>/dev/null || true
+adb -s "$TV_TARGET" shell pm grant com.defaria.mytv android.permission.READ_EXTERNAL_STORAGE 2>/dev/null || true
 
 echo "Backdrop sync complete."
