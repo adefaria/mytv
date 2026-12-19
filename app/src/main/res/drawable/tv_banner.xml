@@ -1,12 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="135"
-                android:endColor="#1E3A8A"
-                android:startColor="#0F172A" />
-            <corners android:radius="12dp" />
-        </shape>
-    </item>
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Dark slate-to-blue background -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M0,0 L320,0 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#1E3A8A"
+        android:fillAlpha="0.45"
+        android:pathData="M140,0 L320,0 L320,180 L60,180 Z" />
+
+    <!-- TV frame outline -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#60A5FA"
+        android:strokeWidth="4"
+        android:pathData="M88,38 L232,38 A10,10 0 0,1 242,48 L242,126 A10,10 0 0,1 232,136 L88,136 A10,10 0 0,1 78,126 L78,48 A10,10 0 0,1 88,38 Z" />
+
+    <!-- TV stand -->
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M148,136 L172,136 L172,146 L148,146 Z" />
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M126,146 L194,146 A3,3 0 0,1 194,152 L126,152 A3,3 0 0,1 126,146 Z" />
+
+    <!-- Play triangle inside TV -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M146,66 L186,87 L146,108 Z" />
+</vector>

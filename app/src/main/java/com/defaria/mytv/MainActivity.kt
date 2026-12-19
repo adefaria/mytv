@@ -256,8 +256,8 @@ class MainActivity : Activity() {
                 ""
             }
             text = if (vName.isNullOrBlank()) "" else "v$vName"
-            setTextColor(Color.parseColor("#64748B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         }
 
         titleBox.addView(title)

@@ -19,7 +19,7 @@
     <application
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
-        android:icon="@drawable/tv_banner"
+        android:icon="@drawable/ic_app_icon"
         android:label="MyTV"
         android:supportsRtl="true"
         android:theme="@style/Theme.MyTV"
