@@ -324,6 +324,11 @@ class MainActivity : Activity() {
         val clockBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setBackgroundResource(R.drawable.weather_box_bg)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { openAgendaDetail() }
         }
         val timeClock = TextClock(this).apply {
             format12Hour = "h:mm a"
@@ -573,6 +578,7 @@ class MainActivity : Activity() {
             "Set Primary Weather Location",
             "Set Secondary Weather Location",
             "Remove Secondary Weather Location",
+            "Home Assistant Settings",
         )
         AlertDialog.Builder(this)
             .setTitle("Customize")
@@ -591,6 +597,7 @@ class MainActivity : Activity() {
                         clearWeatherLocation(isPrimary = false)
                         refreshAllWeather()
                     }
+                    6 -> HomeAssistantClient.showConfigDialog(this, prefs)
                 }
             }
             .setNegativeButton("Close", null)
@@ -598,20 +605,28 @@ class MainActivity : Activity() {
     }
 
     private fun showRemapButtonsDialog() {
+        val serviceEnabled = RemoteButtonService.isServiceEnabled(this)
         val mappings = RemoteButtonService.getMappings(this).entries.toList()
-        val items = mutableListOf("+ Map New Remote Button")
+        val items = mutableListOf<String>()
+        if (!serviceEnabled) {
+            items.add("⚠ Accessibility Service is OFF — Enable to use mappings")
+        }
+        items.add("+ Map New Remote Button")
         mappings.forEach { (keyCode, pkg) ->
             val appName = resolveTvApp(pkg)?.label ?: pkg
             items.add("${RemoteButtonService.formatKeyName(keyCode)} → $appName")
         }
 
+        val mappingOffset = if (serviceEnabled) 1 else 2
         AlertDialog.Builder(this)
             .setTitle("Remote Button Mappings")
             .setItems(items.toTypedArray()) { _, which ->
-                if (which == 0) {
+                if (!serviceEnabled && which == 0) {
+                    promptEnableAccessibilityService()
+                } else if (which == mappingOffset - 1) {
                     captureRemoteButton()
                 } else {
-                    val (keyCode, pkg) = mappings[which - 1]
+                    val (keyCode, pkg) = mappings[which - mappingOffset]
                     val appName = resolveTvApp(pkg)?.label ?: pkg
                     AlertDialog.Builder(this)
                         .setTitle(RemoteButtonService.formatKeyName(keyCode))
@@ -631,7 +646,35 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun promptEnableAccessibilityService() {
+        AlertDialog.Builder(this)
+            .setTitle("Accessibility Service Disabled")
+            .setMessage(
+                "MyTV Remote Button Remapper is currently disabled in Android Accessibility settings. " +
+                    "Enable it in Settings → Accessibility, or via ADB:\n\n" +
+                    "adb shell settings put secure enabled_accessibility_services " +
+                    "com.defaria.mytv/com.defaria.mytv.RemoteButtonService",
+            )
+            .setPositiveButton("Open Settings") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Could not open Accessibility Settings",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun captureRemoteButton() {
+        if (!RemoteButtonService.isServiceEnabled(this)) {
+            promptEnableAccessibilityService()
+            return
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Press Remote Button")
             .setMessage("Press the button on your remote (Star, Free TV, YouTube, Netflix, Disney+, etc.) that you want to remap.")
@@ -878,6 +921,10 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun openAgendaDetail() {
+        startActivity(Intent(this, AgendaDetailActivity::class.java))
     }
 
     private fun openWeatherDetail(isPrimary: Boolean) {

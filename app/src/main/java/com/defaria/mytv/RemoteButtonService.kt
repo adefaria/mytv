@@ -1,12 +1,15 @@
 package com.defaria.mytv
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import org.json.JSONObject
 
 class RemoteButtonService : AccessibilityService() {
@@ -115,6 +118,17 @@ class RemoteButtonService : AccessibilityService() {
                 .removePrefix("KEYCODE_")
                 .replace('_', ' ')
             return "$raw (#$keyCode)"
+        }
+
+        fun isServiceEnabled(context: Context): Boolean {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                ?: return false
+            val expected = ComponentName(context, RemoteButtonService::class.java)
+            return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .any { info ->
+                    val si = info.resolveInfo?.serviceInfo ?: return@any false
+                    ComponentName(si.packageName, si.name) == expected
+                }
         }
     }
 }

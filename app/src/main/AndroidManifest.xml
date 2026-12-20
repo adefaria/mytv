@@ -44,6 +44,11 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
+        <activity
+            android:name=".AgendaDetailActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
         <service
             android:name=".RemoteButtonService"
             android:exported="true"
