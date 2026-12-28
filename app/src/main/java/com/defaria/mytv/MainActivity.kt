@@ -52,6 +52,7 @@ class MainActivity : Activity() {
     private fun defaultPinnedPackages(): List<String> {
         val candidates = listOf(
             listOf("com.google.android.youtube.tv", "com.amazon.firetv.youtube"),
+            listOf("org.litefin.app"),
             listOf("org.jellyfin.androidtv"),
             listOf("com.jellywatch.tv"),
             listOf("com.plexapp.android"),
