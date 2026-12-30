@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
@@ -15,9 +16,14 @@ import org.json.JSONObject
 class RemoteButtonService : AccessibilityService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastHomeRedirectMs = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No UI inspection needed; we only filter hardware key events.
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg in AMAZON_LAUNCHER_PACKAGES) {
+            launchMyTv()
+        }
     }
 
     override fun onInterrupt() {
@@ -38,11 +44,32 @@ class RemoteButtonService : AccessibilityService() {
             return true
         }
 
+        if (code == KeyEvent.KEYCODE_HOME) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                launchMyTv()
+            }
+            return true
+        }
+
         val targetPkg = getMappings(this)[code] ?: return super.onKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             launchPackage(targetPkg)
         }
         return true
+    }
+
+    private fun launchMyTv() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastHomeRedirectMs < HOME_REDIRECT_DEBOUNCE_MS) return
+        lastHomeRedirectMs = now
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        }
+        startActivity(intent)
     }
 
     private fun launchPackage(packageName: String) {
@@ -56,6 +83,12 @@ class RemoteButtonService : AccessibilityService() {
     companion object {
         private const val PREFS_NAME = "mytv_prefs"
         private const val KEY_BUTTON_MAPPINGS = "button_mappings"
+        private const val HOME_REDIRECT_DEBOUNCE_MS = 400L
+
+        private val AMAZON_LAUNCHER_PACKAGES = setOf(
+            "com.amazon.tv.launcher",
+            "com.amazon.firehomestarter",
+        )
 
         @Volatile
         var captureListener: ((Int) -> Unit)? = null
